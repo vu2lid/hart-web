@@ -1,0 +1,75 @@
+services:
+  hart-web:
+    build: .
+    container_name: hart-web
+    restart: unless-stopped
+
+    gpus: all
+    ipc: host
+
+    ports:
+      - "${HART_PORT:-3011}:3011"
+
+    # Run as the dedicated host user/group (least privilege)
+    user: "${HART_UID:-1000}:${HART_GID:-1000}"
+
+    # Put container on an internal network (no outbound internet),
+    # but still allow host access via published ports.
+    networks:
+      - hart_pub
+      - hart_internal
+
+    volumes:
+      # Mount models read-only
+      - /data/hart/models:/workspace/models:ro
+      # Mount outputs read-write (only place we need write)
+      - /data/hart/outputs:/workspace/outputs:rw
+
+      # HART workspace (keep if your code expects /workspace layout)
+      - /data/hart:/workspace
+
+      # Writable caches/temp for HF/transformers/torch
+      - /data/hart/cache:/workspace/.cache:rw
+      - /data/hart/tmp:/workspace/.tmp:rw
+      - /data/hart/triton:/workspace/.triton:rw
+
+    environment:
+      MODEL_PATH: /workspace/models/hart-0.7b-1024px/llm
+      TEXT_MODEL_PATH: /workspace/models/Qwen2-VL-1.5B-Instruct
+      OUT_DIR: /workspace/outputs/hart_samples
+
+      MAX_PROMPT_LEN: "600"
+      QUEUE_SIZE: "1"
+      TIMEOUT_SECS: "600"
+      VERBOSE: "true"
+
+      # offline hardening
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_DATASETS_OFFLINE: "1"
+      WANDB_MODE: "offline"
+      HF_HUB_ENABLE_HF_TRANSFER: "0"
+
+      # writable caches
+      HOME: "/workspace"
+      XDG_CACHE_HOME: "/workspace/.cache"
+      HF_HOME: "/workspace/.cache/huggingface"
+      TRANSFORMERS_CACHE: "/workspace/.cache/huggingface/transformers"
+      HF_HUB_CACHE: "/workspace/.cache/huggingface/hub"
+      TORCH_HOME: "/workspace/.cache/torch"
+      TMPDIR: "/workspace/.tmp"
+      TRITON_CACHE_DIR: "/workspace/.triton"
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  hart_pub:
+    driver: bridge
+  hart_internal:
+    driver: bridge
+    internal: true
+
